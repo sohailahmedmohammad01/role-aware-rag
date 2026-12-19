@@ -2,7 +2,8 @@ FROM python:3.12-slim
 RUN pip install --no-cache-dir uv==0.14.0
 WORKDIR /app
 COPY pyproject.toml uv.lock .python-version ./
-RUN uv sync --locked --no-dev
+# Compiled in advance, because each upload starts a new Python process.
+RUN UV_COMPILE_BYTECODE=1 uv sync --locked --no-dev
 COPY rag ./rag
 COPY documents ./documents
 # Download the local models now, so the container starts without fetching anything.

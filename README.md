@@ -6,8 +6,9 @@ Ask *"What is the pay range for a Senior Engineer?"* as HR and you get the salar
 source. Ask as an employee and you get "I can't find that in the documents you have access to."
 The refusal never says that a restricted document exists.
 
-HR can add a PDF, Markdown or text file on the page and choose who can read it. The document is
-embedded and searchable straight away, with no restart.
+HR can add a file on the page and choose who can read it: PDF, Word, PowerPoint, Excel, CSV, web page,
+text or image. Text in scanned pages and in pictures inside documents is read too. The document is
+searchable straight away, with no restart.
 
 The 30 sample documents describe a fictional company, Brightleaf Systems.
 
@@ -38,11 +39,19 @@ for word. Set `GEMINI_API_KEY` in `.env` to use Gemini for embeddings and writte
 
 ```mermaid
 flowchart LR
-  F[PDF, Markdown or text] -->|HR picks the roles| C[Read and split into chunks]
+  F[File] -->|HR picks the roles| X[Take apart in a separate process]
+  X -->|text| C[Split into chunks]
+  X -->|pictures and scans| O[Text recognition or Gemini]
+  O --> C
   C --> E[Embed each chunk once]
   E --> Q[(Qdrant: vector + allowed roles)]
 ```
 
+- A picture is turned into text, and that text is embedded. Free mode reads the words in it. With a
+  Gemini key, charts, diagrams and photos are described as well.
+- Uploaded files can be damaged or hostile. Each one is opened in its own process with a time limit
+  and without the service's secrets, so a bad file can't stop the service.
+- The type is taken from the content, never from the file name.
 - Only HR can upload. The RAG service checks this from the signed token.
 - The roles come only from the form. A title or a header inside the file can't change them.
 - Uploading a document with the same title replaces it. A role that is no longer selected loses
@@ -120,6 +129,7 @@ the reranker, so it is the same in both modes.
 | The router doesn't limit the search | On the tuning set, searching only the routed department cut hit@5 from 1.00 to 0.92 |
 | One refusal message | Different messages would reveal which restricted documents exist |
 | Each chunk is embedded once, with its roles stored next to it | A copy for each role would cost more, and the copies could get out of step |
+| Pictures become text, not picture vectors | One search covers everything, and the source text can be checked |
 | A document without roles fails to load | A missing line can never make a document public |
 
 ## Limits
@@ -129,7 +139,12 @@ the reranker, so it is the same in both modes.
 - A role change takes effect when the token expires, after up to 30 minutes.
 - Each question is separate. The assistant doesn't remember earlier ones.
 - There is no page for listing or deleting uploads. Delete the file in `uploads/` and restart.
-- Scanned PDFs need text recognition first. A 20,000-word upload, the maximum, took 18 seconds.
+- An upload can have 20 MB, 20,000 words, 100 pages and 20 pictures or scanned pages. A 20-page scan
+  took 43 seconds.
+- Not supported: old `.doc`, `.xls` and `.ppt` files, HEIC photos, video and audio.
+- Not read: page headers and footers in Word, and charts drawn by Office. The page says how many charts and
+  pictures couldn't be read.
+- In free mode, a photo without writing can't be described. Text recognition can misread unusual fonts.
 - The index is rebuilt at every start, so only one copy of the RAG service should run.
 - The two services share one signing secret. With more services, use a public and private key pair.
 
@@ -137,7 +152,7 @@ the reranker, so it is the same in both modes.
 
 | Path | Purpose |
 |---|---|
-| `rag/` | Python service: uploads, chunking, search, agents, answers and API |
+| `rag/` | Python service: file and picture reading, chunking, search, agents, answers and API |
 | `gateway/` | Spring Boot service: sign-in, tokens and the demo page |
 | `documents/` | Company documents. The header of each file lists the roles that can read it |
 | `evaluation/` | Questions, scoring and results |

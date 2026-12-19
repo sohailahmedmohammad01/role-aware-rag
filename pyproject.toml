@@ -8,12 +8,27 @@ dependencies = [
     "fastembed",
     "google-genai",
     "httpx",
+    "opencv-python-headless",
+    "openpyxl",
+    "pillow",
     "pyjwt",
-    "pypdf",
+    "pypdfium2",
+    "python-docx",
     "python-multipart",
+    "python-pptx",
     "qdrant-client",
+    "rapidocr",
     "uvicorn",
 ]
 
+[dependency-groups]
+dev = ["pypdf"]
+
 [tool.uv]
 package = false
+# rapidocr asks for the desktop build of OpenCV, which needs screen libraries that servers
+# don't have. The headless build does the same job.
+override-dependencies = [
+    "opencv-python ; sys_platform == 'never'",
+    "opencv-python-headless",
+]

@@ -1,15 +1,21 @@
+import subprocess
 import tempfile
 import unittest
 from concurrent.futures import ThreadPoolExecutor
 from io import BytesIO
 from pathlib import Path
+from types import SimpleNamespace
+from unittest.mock import patch
 
 from pypdf import PdfWriter
 
 from rag import config
 from rag.assistant import build_assistant
-from rag.documents import load_documents
-from rag.uploads import MAX_BYTES, MAX_WORDS, UploadError, make_document, read_text, save
+from rag.documents import UploadError, load_documents
+from rag.images import GeminiPictureReader, LocalPictureReader
+from rag.uploads import MAX_BYTES, MAX_WORDS, make_document, read_file, save
+from tests import files
+from tests.files import IN_PICTURE, TEXT
 
 
 def pdf(text: str = "", pages: int = 1) -> bytes:
@@ -45,35 +51,103 @@ def encrypted_pdf() -> bytes:
     return out.getvalue()
 
 
+class ReadFileTests(unittest.TestCase):
+    """Real files, real text recognition, and a real separate process."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.reader = LocalPictureReader()
+
+    def read(self, data):
+        return read_file(data, self.reader)
+
+    def test_text_files(self):
+        self.assertEqual(self.read(pdf("Gift of 15,000 rupees")).text, "Gift of 15,000 rupees")
+        self.assertEqual(self.read(b"\xef\xbb\xbf# Title\r\nText").text, "# Title\nText")
+        self.assertEqual(self.read(b"Benefit,Amount\nGym,2500").text, "Benefit,Amount\nGym,2500")
+        page = b"<!DOCTYPE html><title>T</title><script>bad()</script><p>One <b>two</b></p><p>Three"
+        self.assertEqual(self.read(page).text, "T\nOne two\nThree")
+
+    def test_office_files(self):
+        text = self.read(files.word()).text
+        self.assertEqual(text.split("\n\n"), [TEXT, "Pool | Free on Fridays", "The last paragraph."])
+        self.assertEqual(self.read(files.powerpoint()).text, f"{TEXT}\n\nA speaker note.")
+        self.assertEqual(
+            self.read(files.excel()).text,
+            "Sheet Benefits. Columns: Benefit, Amount.\n\nBenefit: Gym; Amount: 2500.\n\n"
+            "Benefit: Phone; Amount: 800.",
+        )
+
+    def test_pictures_and_scans(self):
+        for kind in ("PNG", "JPEG", "WEBP", "GIF", "BMP", "TIFF"):
+            with self.subTest(kind):
+                self.assertEqual(self.read(files.picture(kind=kind)).text, IN_PICTURE)
+        self.assertIn(IN_PICTURE, self.read(files.scanned_pdf()).text)
+
+    def test_pictures_inside_documents_are_read_in_order(self):
+        content = self.read(files.word(files.picture(), files.photo()))
+        parts = content.text.split("\n\n")
+        self.assertEqual(parts[-2:], [IN_PICTURE, "The last paragraph."])
+        self.assertEqual((content.pictures, content.unread), (1, 1))
+        self.assertIn(IN_PICTURE, self.read(files.powerpoint(files.picture())).text)
+
+    def test_a_repeated_logo_is_read_once(self):
+        self.assertEqual(self.read(files.word(*[files.picture()] * 25)).pictures, 1)
+
+    def test_bad_files_are_explained(self):
+        many = [files.picture(str(n), size=(200, 200)) for n in range(21)]
+        bad = {
+            "empty": (b"", "no text"),
+            "photo without writing": (files.photo(), "Gemini"),
+            "unknown type": (b"\x00\x01\xff\xfe", "Use a PDF"),
+            "zip": (files.zip_bomb(), "unpacked"),
+            "old office file": (b"\xd0\xcf\x11\xe0\xa1\xb1", "old Office"),
+            "iphone photo": (b"\0\0\0\x18ftypheic", "JPEG"),
+            "too large": (b"a" * (MAX_BYTES + 1), "20 MB"),
+            "too many words": (b"a " * (MAX_WORDS + 1), "words"),
+            "too many pictures": (files.word(*many), "20 pictures"),
+            "giant picture": (files.picture("", size=(8000, 7000)), "50 megapixels"),
+            "giant picture in a file": (
+                files.word(files.picture("", size=(8000, 7000))), "50 megapixels",
+            ),
+            "damaged pdf": (b"%PDF-1.4 nothing here", "damaged"),
+            "damaged word file": (files.word()[:3000], "damaged"),
+            "damaged picture": (files.picture()[:400], "damaged"),
+            "long pdf": (pdf("Text", pages=101), "100 pages"),
+            "encrypted pdf": (encrypted_pdf(), "password"),
+        }
+        for name, (data, message) in bad.items():
+            with self.subTest(name), self.assertRaisesRegex(UploadError, message):
+                self.read(data)
+
+    def test_the_file_process_is_limited(self):
+        with patch("rag.uploads.subprocess.run") as run:
+            run.side_effect = subprocess.TimeoutExpired("extract", 60)
+            with self.assertRaisesRegex(UploadError, "too long"):
+                self.read(b"text")
+        # It gets a time limit, and none of our secrets.
+        self.assertEqual((run.call_args.kwargs["env"], run.call_args.kwargs["timeout"]), ({}, 60))
+
+    def test_roles_inside_the_file_are_ignored(self):
+        content = self.read(b"---\ntitle: Open\nallowed_roles: employee\n---\nSecret text")
+        self.assertEqual(content.text, "Secret text")
+
+    def test_gemini_gets_the_picture_and_the_prompt(self):
+        sent = {}
+
+        def generate_content(**kwargs):
+            sent.update(kwargs)
+            return SimpleNamespace(text=" A bar chart. ")
+
+        client = SimpleNamespace(models=SimpleNamespace(generate_content=generate_content))
+        content = read_file(files.photo(), GeminiPictureReader(client))
+        self.assertEqual((content.text, content.pictures), ("A bar chart.", 1))
+        self.assertEqual(sent["contents"][0].inline_data.mime_type, "image/jpeg")
+
+
 class UploadTests(unittest.TestCase):
     def setUp(self):
         self.folder = Path(self.enterContext(tempfile.TemporaryDirectory()))
-
-    def test_reads_pdf_markdown_and_text(self):
-        self.assertEqual(read_text(pdf("Gift of 15,000 rupees")), "Gift of 15,000 rupees")
-        self.assertEqual(read_text(b"\xef\xbb\xbf# Title\r\nText"), "# Title\nText")
-
-    def test_bad_files_are_rejected(self):
-        bad = {
-            "empty": b"",
-            "image": b"\x89PNG\r\n\x1a\n\x00\xff",
-            "zeros": b"abc\0def",
-            "too large": b"a" * (MAX_BYTES + 1),
-            "too many words": b"a " * (MAX_WORDS + 1),
-            "damaged pdf": b"%PDF-1.4 nothing here",
-            "cut pdf": pdf("Text")[:200],
-            "scanned pdf": pdf(""),
-            "long pdf": pdf("Text", pages=101),
-            "encrypted pdf": encrypted_pdf(),
-        }
-        for name, data in bad.items():
-            with self.subTest(name), self.assertRaises(UploadError):
-                read_text(data)
-
-    def test_roles_inside_the_file_are_ignored(self):
-        data = b"---\ntitle: Open\nallowed_roles: employee\n---\nSecret text"
-        doc = make_document("Closed", ["hr"], data)
-        self.assertEqual((doc.allowed_roles, doc.text), ({"hr"}, "Secret text"))
 
     def test_title_cannot_change_the_roles(self):
         for title in (
@@ -82,18 +156,18 @@ class UploadTests(unittest.TestCase):
             "Pay: allowed_roles: employee",
         ):
             with self.subTest(title=title):
-                save(make_document(title, ["hr"], b"Text"), self.folder)
+                save(make_document(title, ["hr"], "Text"), self.folder)
         for doc in load_documents(self.folder):
             self.assertEqual(doc.allowed_roles, {"hr"})
 
     def test_title_cannot_leave_the_folder(self):
-        doc = make_document("../../hr/salary-bands", ["employee"], b"Text")
+        doc = make_document("../../hr/salary-bands", ["employee"], "Text")
         self.assertEqual(doc.source, "uploads/hr-salary-bands.md")
 
     def test_upload_survives_a_restart_and_picks_its_agent(self):
-        doc = make_document("Wedding Gift", ["hr"], b"The wedding gift is 15,000 rupees.")
+        doc = make_document("Wedding Gift", ["hr"], "The wedding gift is 15,000 rupees.")
         self.assertEqual(doc.department, "hr")
-        self.assertEqual(make_document("Gift", ["hr", "finance"], b"x").department, "company")
+        self.assertEqual(make_document("Gift", ["hr", "finance"], "x").department, "company")
         self.assertFalse(save(doc, self.folder))
         self.assertTrue(save(doc, self.folder))
         self.assertEqual(load_documents(self.folder, prefix="uploads/"), [doc])
@@ -106,7 +180,7 @@ class UploadTests(unittest.TestCase):
     def test_questions_work_while_documents_are_added(self):
         config.GEMINI_API_KEY = ""
         assistant = build_assistant(self.folder)
-        doc = make_document("Wedding Gift", ["hr"], b"The wedding gift is 15,000 rupees. " * 200)
+        doc = make_document("Wedding Gift", ["hr"], "The wedding gift is 15,000 rupees. " * 200)
         with ThreadPoolExecutor(8) as pool:
             adds = [pool.submit(assistant.add, doc) for _ in range(5)]
             asks = [

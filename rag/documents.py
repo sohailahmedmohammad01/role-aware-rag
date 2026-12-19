@@ -8,6 +8,10 @@ ROLES = ("employee", "hr", "finance", "engineering")
 HEADER = re.compile(r"\A---\n(.*?)\n---\n", re.DOTALL)
 
 
+class UploadError(Exception):
+    """A problem the person uploading can fix. The message is shown to them."""
+
+
 @dataclass(frozen=True)
 class Document:
     source: str

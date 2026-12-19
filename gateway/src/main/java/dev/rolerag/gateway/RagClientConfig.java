@@ -18,7 +18,8 @@ class RagClientConfig {
                 .connectTimeout(Duration.ofSeconds(3))
                 .build();
         JdkClientHttpRequestFactory factory = new JdkClientHttpRequestFactory(http);
-        factory.setReadTimeout(Duration.ofSeconds(60));
+        // A file with many scanned pages takes the longest.
+        factory.setReadTimeout(Duration.ofMinutes(2));
         return builder.baseUrl(properties.ragUrl()).requestFactory(factory).build();
     }
 }

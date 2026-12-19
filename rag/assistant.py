@@ -11,6 +11,7 @@ from rag.agents import Router
 from rag.answers import REFUSAL, Answer, Answerer, GeminiAnswerer, QuoteAnswerer
 from rag.documents import Document, load_documents
 from rag.embeddings import GeminiEmbedder, LocalEmbedder
+from rag.images import GeminiPictureReader, LocalPictureReader, PictureReader
 from rag.search import Passage, SearchIndex
 from rag.uploads import save
 
@@ -24,11 +25,17 @@ class Result:
 
 class Assistant:
     def __init__(
-        self, index: SearchIndex, router: Router, answerer: Answerer, uploads: Path | None = None
+        self,
+        index: SearchIndex,
+        router: Router,
+        answerer: Answerer,
+        pictures: PictureReader,
+        uploads: Path | None = None,
     ) -> None:
         self.index = index
         self.router = router
         self.answerer = answerer
+        self.pictures = pictures
         self._uploads = uploads
         self._upload_lock = threading.Lock()
 
@@ -65,4 +72,5 @@ def build_assistant(uploads: Path | None = None) -> Assistant:
     embedder = GeminiEmbedder(client) if client else LocalEmbedder()
     index = SearchIndex(documents, embedder, config.QDRANT_URL)
     answerer = GeminiAnswerer(client) if client else QuoteAnswerer()
-    return Assistant(index, Router(embedder), answerer, uploads)
+    pictures = GeminiPictureReader(client) if client else LocalPictureReader()
+    return Assistant(index, Router(embedder), answerer, pictures, uploads)

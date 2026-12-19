@@ -14,8 +14,8 @@ from pydantic import BaseModel, Field, ValidationError
 
 from rag import config
 from rag.assistant import build_assistant
-from rag.documents import ROLES
-from rag.uploads import MAX_BYTES, UploadError, make_document
+from rag.documents import ROLES, UploadError
+from rag.uploads import MAX_BYTES, make_document, read_file
 
 ISSUER, AUDIENCE = "role-aware-rag-gateway", "rag-service"
 UPLOAD_ROLES = {"hr"}
@@ -106,6 +106,8 @@ class Added(BaseModel):
     roles: list[str]
     chunks: int
     replaced: bool
+    pictures: int
+    unread_pictures: int
 
 
 @app.post("/documents", status_code=201)
@@ -119,10 +121,12 @@ def add_document(
     """Add a document, or replace the uploaded one with the same title."""
     if role not in UPLOAD_ROLES:
         raise HTTPException(403, "Only HR can add documents.")
+    assistant = request.app.state.assistant
     try:
         # One byte over the limit is enough to know that the file is too large.
-        document = make_document(title, roles, file.file.read(MAX_BYTES + 1))
-        chunks, replaced = request.app.state.assistant.add(document)
+        content = read_file(file.file.read(MAX_BYTES + 1), assistant.pictures)
+        document = make_document(title, roles, content.text)
+        chunks, replaced = assistant.add(document)
     except UploadError as error:
         raise HTTPException(422, str(error)) from None
     except (APIError, HTTPError) as error:
@@ -130,9 +134,15 @@ def add_document(
         raise HTTPException(503, "The document wasn't added. Try again shortly.") from None
     allowed = sorted(document.allowed_roles)
     log.info(
-        "document added by=%s source=%s roles=%s chunks=%d replaced=%s",
-        role, document.source, ",".join(allowed), chunks, replaced,
+        "document added by=%s source=%s roles=%s chunks=%d pictures=%d unread=%d replaced=%s",
+        role, document.source, ",".join(allowed), chunks, content.pictures, content.unread, replaced,
     )
     return Added(
-        title=document.title, source=document.source, roles=allowed, chunks=chunks, replaced=replaced
+        title=document.title,
+        source=document.source,
+        roles=allowed,
+        chunks=chunks,
+        replaced=replaced,
+        pictures=content.pictures,
+        unread_pictures=content.unread,
     )

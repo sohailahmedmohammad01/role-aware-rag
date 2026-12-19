@@ -32,7 +32,14 @@ class DocumentController {
         this.rag = ragClient;
     }
 
-    record Added(String title, String source, List<String> roles, int chunks, boolean replaced) {}
+    record Added(
+            String title,
+            String source,
+            List<String> roles,
+            int chunks,
+            boolean replaced,
+            int pictures,
+            int unread_pictures) {}
 
     record Problem(String detail) {}
 

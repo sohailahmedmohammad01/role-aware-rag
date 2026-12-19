@@ -80,14 +80,17 @@ $('upload').addEventListener('submit', (event) => submit(event, async () => {
     $('message').textContent = 'Choose at least one role that can read the document.';
     return;
   }
-  if (form.get('file').size > 5 * 1024 * 1024) {
-    $('message').textContent = 'The file is larger than 5 MB.';
+  if (form.get('file').size > 20 * 1024 * 1024) {
+    $('message').textContent = 'The file is larger than 20 MB.';
     return;
   }
-  $('message').textContent = 'Adding the document…';
+  $('message').textContent = 'Reading the file. Scanned pages can take a minute…';
   try {
     const result = await post('/api/documents', form);
-    $('message').textContent = `${result.replaced ? 'Replaced' : 'Added'} “${result.title}”. Readable by: ${result.roles.join(', ')}.`;
+    const notes = [`${result.replaced ? 'Replaced' : 'Added'} “${result.title}”. Readable by: ${result.roles.join(', ')}.`];
+    if (result.pictures) notes.push(`Pictures read: ${result.pictures}.`);
+    if (result.unread_pictures) notes.push(`Pictures or charts with nothing readable: ${result.unread_pictures}.`);
+    $('message').textContent = notes.join(' ');
     $('upload').reset();
   } catch (error) {
     if (error.status === 401) signOut('Your session ended. Sign in again.');

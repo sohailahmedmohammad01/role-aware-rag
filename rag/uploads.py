@@ -1,67 +1,81 @@
-"""Turn an uploaded PDF, Markdown or text file into a document, and save it."""
-import io
+"""Turn an uploaded file into a document, and save it."""
+import base64
+import json
 import os
 import re
+import subprocess
+import sys
+from dataclasses import dataclass
 from pathlib import Path
 
-from pypdf import PdfReader
-from pypdf.errors import PyPdfError
+from rag import config
+from rag.documents import HEADER, ROLES, Document, UploadError, parse_document
+from rag.images import PictureReader
 
-from rag.documents import HEADER, ROLES, Document, parse_document
-
-MAX_BYTES = 5 * 1024 * 1024
-MAX_PAGES = 100
+MAX_BYTES = 20 * 1024 * 1024
 MAX_WORDS = 20_000
+MAX_SECONDS = 60
 
 
-class UploadError(ValueError):
-    """A problem the person uploading can fix. The message is shown to them."""
+@dataclass(frozen=True)
+class Content:
+    text: str
+    pictures: int = 0
+    # Pictures and charts with nothing readable in them. The person uploading is told.
+    unread: int = 0
 
 
-def read_text(data: bytes) -> str:
-    """Get the text out of a file. The type is read from the content, not from its name."""
+def read_file(data: bytes, reader: PictureReader) -> Content:
+    """Get the text out of a file, including the text in its pictures."""
     if len(data) > MAX_BYTES:
-        raise UploadError("The file is larger than 5 MB.")
+        raise UploadError("The file is larger than 20 MB.")
 
-    if data.startswith(b"%PDF-"):
-        text = _read_pdf(data)
-    else:
-        try:
-            text = data.decode("utf-8-sig")
-        except UnicodeDecodeError:
-            raise UploadError("Use a PDF, Markdown or plain text file.") from None
-        if "\0" in text:
-            raise UploadError("Use a PDF, Markdown or plain text file.")
-        text = text.replace("\r\n", "\n")
-        # Drop a header inside the file. The roles chosen on the form are the only ones used.
-        text = HEADER.sub("", text)
+    parts = _take_apart(data)
+    texts, pictures, unread = [], 0, parts["unread"]
+    for item in parts["items"]:
+        if "text" in item:
+            texts.append(item["text"])
+            continue
+        found = reader.read(base64.b64decode(item["picture"])).strip()
+        if found:
+            pictures += 1
+            texts.append(found)
+        else:
+            unread += 1
 
+    # Drop a header inside the file. The roles chosen on the form are the only ones used.
+    text = HEADER.sub("", "\n\n".join(texts)).strip()
     words = len(text.split())
+    if not words and unread:
+        raise UploadError("No text could be read. Describing a photo without writing needs Gemini.")
     if not words:
-        raise UploadError("No text found. A scanned PDF needs text recognition (OCR) first.")
+        raise UploadError("The file has no text.")
     if words > MAX_WORDS:
         raise UploadError(f"The document has more than {MAX_WORDS:,} words. Split it into parts.")
-    return text.strip()
+    return Content(text, pictures, unread)
 
 
-def _read_pdf(data: bytes) -> str:
+def _take_apart(data: bytes) -> dict:
+    """Open the file in a separate process, with a time limit and without our secrets."""
+    damaged = UploadError("This file can't be read. It may be damaged.")
     try:
-        reader = PdfReader(io.BytesIO(data))
-        if reader.is_encrypted:
-            raise UploadError("Remove the password from the PDF, then upload it again.")
-        if len(reader.pages) > MAX_PAGES:
-            raise UploadError(f"The PDF has more than {MAX_PAGES} pages. Split it into parts.")
-        text = "\n\n".join(page.extract_text() for page in reader.pages)
-    except UploadError:
-        raise
-    # A damaged PDF can fail in many ways inside the parser. All of them mean the same here.
-    except (PyPdfError, ValueError, KeyError, TypeError, AttributeError, IndexError, RecursionError):
-        raise UploadError("This PDF can't be read. It may be damaged.") from None
-    # Some PDFs contain characters that can't be saved as UTF-8.
-    return text.replace("\0", "").encode("utf-8", "replace").decode("utf-8")
+        done = subprocess.run(
+            [sys.executable, "-m", "rag.extract"],
+            input=data, capture_output=True, timeout=MAX_SECONDS, cwd=config.ROOT, env={},
+        )
+        result = json.loads(done.stdout) if done.returncode == 0 else None
+    except subprocess.TimeoutExpired:
+        raise UploadError("The file took too long to read. Split it into parts.") from None
+    except ValueError:
+        raise damaged from None
+    if result is None:
+        raise damaged
+    if "error" in result:
+        raise UploadError(result["error"])
+    return result
 
 
-def make_document(title: str, roles: list[str], data: bytes) -> Document:
+def make_document(title: str, roles: list[str], text: str) -> Document:
     # Joining the words removes line breaks, so a title can't add its own allowed_roles line.
     title = " ".join(title.split())
     if not 3 <= len(title) <= 100:
@@ -73,7 +87,7 @@ def make_document(title: str, roles: list[str], data: bytes) -> Document:
         raise UploadError("Choose at least one role that can read the document.")
     if not set(roles) <= set(ROLES):
         raise UploadError("One of the roles doesn't exist.")
-    return Document(f"uploads/{slug}.md", title, frozenset(roles), read_text(data))
+    return Document(f"uploads/{slug}.md", title, frozenset(roles), text.strip())
 
 
 def save(document: Document, folder: Path) -> bool:

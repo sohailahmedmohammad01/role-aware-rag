@@ -46,8 +46,9 @@
           <label>Title
             <input name="title" minlength="3" maxlength="100" required>
           </label>
-          <label>File (PDF, Markdown or text, up to 5 MB)
-            <input name="file" type="file" accept=".pdf,.md,.txt" required>
+          <label>File (up to 20 MB)
+            <input name="file" type="file" required
+                   accept=".pdf,.docx,.pptx,.xlsx,.csv,.md,.txt,.html,.htm,.png,.jpg,.jpeg,.webp,.gif,.bmp,.tif,.tiff">
           </label>
           <fieldset>
             <legend>Who can read it</legend>
@@ -58,6 +59,7 @@
           </fieldset>
           <button>Add document</button>
         </form>
+        <p class="meta">PDF, Word, PowerPoint, Excel, CSV, web pages, text and images. Text in pictures and scanned pages is read too.</p>
         <p class="meta">Using the title of a document you added before replaces it.</p>
       </details>
     </section>

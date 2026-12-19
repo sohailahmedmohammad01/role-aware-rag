@@ -63,7 +63,7 @@ class GatewayTests {
                     exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8);
             byte[] body = (ragStatus == 201
                     ? "{\"title\":\"Gifts\",\"source\":\"uploads/gifts.md\",\"roles\":[\"hr\"],"
-                            + "\"chunks\":1,\"replaced\":false}"
+                            + "\"chunks\":1,\"replaced\":false,\"pictures\":2,\"unread_pictures\":1}"
                     : "{\"detail\":\"Only HR can add documents.\"}").getBytes(StandardCharsets.UTF_8);
             exchange.getResponseHeaders().add("Content-Type", "application/json");
             exchange.sendResponseHeaders(ragStatus, body.length);
@@ -162,7 +162,9 @@ class GatewayTests {
         ragStatus = 201;
         String token = tokenFor("hr");
         upload(token).andExpect(status().isCreated())
-                .andExpect(jsonPath("$.source").value("uploads/gifts.md"));
+                .andExpect(jsonPath("$.source").value("uploads/gifts.md"))
+                .andExpect(jsonPath("$.pictures").value(2))
+                .andExpect(jsonPath("$.unread_pictures").value(1));
         assertThat(forwardedToken).isEqualTo("Bearer " + token);
         assertThat(forwardedBody).contains("Gift text", "Gifts", "hr", "finance")
                 .doesNotContain("secret-name");

@@ -11,6 +11,7 @@ from fastapi.testclient import TestClient
 
 from rag import config
 from rag.api import AUDIENCE, ISSUER, app
+from tests import files
 
 SECRET = "test-secret-that-is-at-least-32-characters"
 
@@ -119,6 +120,17 @@ class ApiTests(unittest.TestCase):
                 response = self.upload(**change)
                 self.assertEqual(response.status_code, 422)
                 self.assertIsInstance(response.json()["detail"], str)
+
+    def test_picture_in_a_word_file_follows_the_roles(self):
+        data = files.word(files.picture(), files.photo())
+        body = self.upload(title="Parking", roles=["finance"], data=data).json()
+        self.assertEqual((body["pictures"], body["unread_pictures"]), (1, 1))
+        question = "How much does a parking permit cost?"
+        answer = self.ask(token(role="finance"), question).json()
+        self.assertEqual(answer["sources"], ["uploads/parking.md"])
+        self.assertIn(files.IN_PICTURE, answer["answer"])
+        for role in ("employee", "hr", "engineering"):
+            self.assertNotIn("uploads/parking.md", self.sources(role, question))
 
     def test_failed_embedding_saves_nothing(self):
         index = app.state.assistant.index
