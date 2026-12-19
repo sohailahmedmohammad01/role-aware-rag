@@ -2,11 +2,13 @@ const $ = (id) => document.getElementById(id);
 let token = null; // Kept in memory only, so it is gone when the page closes.
 
 async function post(path, body) {
-  const headers = { 'Content-Type': 'application/json' };
+  const isForm = body instanceof FormData; // The browser sets the content type for forms.
+  const headers = isForm ? {} : { 'Content-Type': 'application/json' };
   if (token) headers.Authorization = `Bearer ${token}`;
-  const response = await fetch(path, { method: 'POST', headers, body: JSON.stringify(body) });
-  if (!response.ok) throw Object.assign(new Error(), { status: response.status });
-  return response.json();
+  const response = await fetch(path, { method: 'POST', headers, body: isForm ? body : JSON.stringify(body) });
+  const result = await response.json().catch(() => ({}));
+  if (!response.ok) throw Object.assign(new Error(), { status: response.status, detail: result.detail });
+  return result;
 }
 
 function line(className, text) {
@@ -21,6 +23,8 @@ function signOut(message = '') {
   $('login').hidden = false;
   $('chat').hidden = true;
   $('answers').replaceChildren();
+  $('upload').reset();
+  $('add').open = false;
   $('message').textContent = message;
 }
 
@@ -41,6 +45,7 @@ $('login').addEventListener('submit', (event) => submit(event, async () => {
     const result = await post('/api/login', { username: $('username').value, password: $('password').value });
     token = result.token;
     $('role').textContent = $('username').selectedOptions[0].text;
+    $('add').hidden = result.role !== 'hr'; // Only for show. The RAG service enforces it.
     $('login').hidden = true;
     $('chat').hidden = false;
     $('question').focus();
@@ -66,6 +71,27 @@ $('ask').addEventListener('submit', (event) => submit(event, async () => {
   } catch (error) {
     if (error.status === 401) signOut('Your session ended. Sign in again.');
     else $('message').textContent = 'The assistant did not answer. Check that the RAG service is running, then ask again.';
+  }
+}));
+
+$('upload').addEventListener('submit', (event) => submit(event, async () => {
+  const form = new FormData(event.target);
+  if (!form.has('roles')) {
+    $('message').textContent = 'Choose at least one role that can read the document.';
+    return;
+  }
+  if (form.get('file').size > 5 * 1024 * 1024) {
+    $('message').textContent = 'The file is larger than 5 MB.';
+    return;
+  }
+  $('message').textContent = 'Adding the document…';
+  try {
+    const result = await post('/api/documents', form);
+    $('message').textContent = `${result.replaced ? 'Replaced' : 'Added'} “${result.title}”. Readable by: ${result.roles.join(', ')}.`;
+    $('upload').reset();
+  } catch (error) {
+    if (error.status === 401) signOut('Your session ended. Sign in again.');
+    else $('message').textContent = error.detail && error.status !== 503 ? error.detail : 'The document was not added. Try again shortly.';
   }
 }));
 

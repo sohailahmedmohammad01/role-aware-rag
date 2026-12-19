@@ -6,7 +6,10 @@ Ask *"What is the pay range for a Senior Engineer?"* as HR and you get the salar
 source. Ask as an employee and you get "I can't find that in the documents you have access to."
 The refusal never says that a restricted document exists.
 
-All 30 documents describe a fictional company, Brightleaf Systems.
+HR can add a PDF, Markdown or text file on the page and choose who can read it. The document is
+embedded and searchable straight away, with no restart.
+
+The 30 sample documents describe a fictional company, Brightleaf Systems.
 
 ## Run it
 
@@ -30,6 +33,23 @@ is `DEMO_PASSWORD` in the `.env` file that `run.sh` creates.
 for word. Set `GEMINI_API_KEY` in `.env` to use Gemini for embeddings and written answers.
 
 ## How it works
+
+### Adding a document
+
+```mermaid
+flowchart LR
+  F[PDF, Markdown or text] -->|HR picks the roles| C[Read and split into chunks]
+  C --> E[Embed each chunk once]
+  E --> Q[(Qdrant: vector + allowed roles)]
+```
+
+- Only HR can upload. The RAG service checks this from the signed token.
+- The roles come only from the form. A title or a header inside the file can't change them.
+- Uploading a document with the same title replaces it. A role that is no longer selected loses
+  access at once.
+- Uploads are saved in `uploads/`, so they are still there after a restart. Git ignores this folder.
+
+### Answering a question
 
 ```mermaid
 flowchart LR
@@ -99,6 +119,7 @@ the reranker, so it is the same in both modes.
 | The RAG service verifies the token itself | It stays safe if someone reaches it without the gateway |
 | The router doesn't limit the search | On the tuning set, searching only the routed department cut hit@5 from 1.00 to 0.92 |
 | One refusal message | Different messages would reveal which restricted documents exist |
+| Each chunk is embedded once, with its roles stored next to it | A copy for each role would cost more, and the copies could get out of step |
 | A document without roles fails to load | A missing line can never make a document public |
 
 ## Limits
@@ -106,6 +127,9 @@ the reranker, so it is the same in both modes.
 - The four demo users share one password. A real system needs a user store or single sign-on, and a
   limit on sign-in attempts.
 - A role change takes effect when the token expires, after up to 30 minutes.
+- Each question is separate. The assistant doesn't remember earlier ones.
+- There is no page for listing or deleting uploads. Delete the file in `uploads/` and restart.
+- Scanned PDFs need text recognition first. A 20,000-word upload, the maximum, took 18 seconds.
 - The index is rebuilt at every start, so only one copy of the RAG service should run.
 - The two services share one signing secret. With more services, use a public and private key pair.
 
@@ -113,7 +137,7 @@ the reranker, so it is the same in both modes.
 
 | Path | Purpose |
 |---|---|
-| `rag/` | Python service: loading, chunking, search, agents, answers and API |
+| `rag/` | Python service: uploads, chunking, search, agents, answers and API |
 | `gateway/` | Spring Boot service: sign-in, tokens and the demo page |
 | `documents/` | Company documents. The header of each file lists the roles that can read it |
 | `evaluation/` | Questions, scoring and results |

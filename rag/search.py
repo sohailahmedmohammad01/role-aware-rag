@@ -1,4 +1,7 @@
 """Search the documents that a role is allowed to read."""
+import threading
+import uuid
+from contextlib import nullcontext
 from dataclasses import dataclass
 
 from fastembed import SparseTextEmbedding
@@ -29,49 +32,52 @@ class SearchIndex:
         self._sparse = SparseTextEmbedding("Qdrant/bm25", cache_dir=config.MODEL_CACHE)
         self._reranker = TextCrossEncoder("Xenova/ms-marco-MiniLM-L-6-v2", cache_dir=config.MODEL_CACHE)
         self._client = QdrantClient(url=url) if url else QdrantClient(":memory:")
-        self.chunk_count = self._build(documents)
+        # In-process Qdrant can't handle a search during a write. A Qdrant server can.
+        self._lock = nullcontext() if url else threading.Lock()
+        points = [point for document in documents for point in self.embed(document)]
+        self._create(points)
+        self.chunk_count = len(points)
 
-    def _build(self, documents: list[Document]) -> int:
-        rows = [
-            (doc, text)
-            for doc in documents
-            for text in chunk_text(doc.text, config.CHUNK_SIZE, config.CHUNK_OVERLAP)
+    def embed(self, document: Document) -> list[models.PointStruct]:
+        """Embed a document once. Its roles are stored next to every chunk."""
+        texts = chunk_text(document.text, config.CHUNK_SIZE, config.CHUNK_OVERLAP)
+        dense = self._embedder.embed_documents([document.title] * len(texts), texts)
+        sparse = self._sparse.embed([f"{document.title}\n{text}" for text in texts])
+        return [
+            models.PointStruct(
+                id=str(uuid.uuid5(uuid.NAMESPACE_URL, f"{document.source}#{number}")),
+                vector={"dense": vector, "bm25": models.SparseVector(**keywords.as_object())},
+                payload={
+                    "source": document.source,
+                    "title": document.title,
+                    "text": text,
+                    "department": document.department,
+                    "allowed_roles": sorted(document.allowed_roles),
+                },
+            )
+            for number, (text, vector, keywords) in enumerate(zip(texts, dense, sparse, strict=True))
         ]
-        titles, texts = [doc.title for doc, _ in rows], [text for _, text in rows]
-        dense = self._embedder.embed_documents(titles, texts)
-        sparse = list(self._sparse.embed(f"{title}\n{text}" for title, text in zip(titles, texts)))
 
+    def _create(self, points: list[models.PointStruct]) -> None:
         if self._client.collection_exists(COLLECTION):
             self._client.delete_collection(COLLECTION)
+        size = len(points[0].vector["dense"])
         self._client.create_collection(
             COLLECTION,
-            vectors_config={
-                "dense": models.VectorParams(size=len(dense[0]), distance=models.Distance.COSINE)
-            },
+            vectors_config={"dense": models.VectorParams(size=size, distance=models.Distance.COSINE)},
             sparse_vectors_config={"bm25": models.SparseVectorParams(modifier=models.Modifier.IDF)},
         )
-        self._client.upsert(
-            COLLECTION,
-            [
-                models.PointStruct(
-                    id=number,
-                    vector={
-                        "dense": dense[number],
-                        "bm25": models.SparseVector(**sparse[number].as_object()),
-                    },
-                    payload={
-                        "source": doc.source,
-                        "title": doc.title,
-                        "text": text,
-                        "department": doc.department,
-                        "allowed_roles": sorted(doc.allowed_roles),
-                    },
-                )
-                for number, (doc, text) in enumerate(rows)
-            ],
-            wait=True,
+        self._client.upsert(COLLECTION, points, wait=True)
+
+    def replace(self, source: str, points: list[models.PointStruct]) -> None:
+        """Add the chunks of a document, removing any earlier version of it."""
+        same_source = models.Filter(
+            must=[models.FieldCondition(key="source", match=models.MatchValue(value=source))]
         )
-        return len(rows)
+        with self._lock:
+            # The old version goes first, so a role that loses access loses it at once.
+            self._client.delete(COLLECTION, models.FilterSelector(filter=same_source), wait=True)
+            self._client.upsert(COLLECTION, points, wait=True)
 
     def search(
         self,
@@ -96,16 +102,14 @@ class SearchIndex:
         dense = self._embedder.embed_query(question)
 
         if mode == "dense":
-            points = self._client.query_points(
-                COLLECTION, query=dense, using="dense", query_filter=allowed, limit=wanted
-            ).points
+            query = {"query": dense, "using": "dense"}
         else:
             keywords = next(iter(self._sparse.query_embed(question)))
             # The role filter is inside both searches. Text the role can't read is never
             # fetched, so it can't reach the reranker, the model or the answer.
-            points = self._client.query_points(
-                COLLECTION,
-                prefetch=[
+            query = {
+                "query": models.FusionQuery(fusion=models.Fusion.RRF),
+                "prefetch": [
                     models.Prefetch(
                         query=dense, using="dense", filter=allowed, limit=config.CANDIDATES
                     ),
@@ -116,9 +120,10 @@ class SearchIndex:
                         limit=config.CANDIDATES,
                     ),
                 ],
-                query=models.FusionQuery(fusion=models.Fusion.RRF),
-                query_filter=allowed,
-                limit=wanted,
+            }
+        with self._lock:
+            points = self._client.query_points(
+                COLLECTION, **query, query_filter=allowed, limit=wanted
             ).points
 
         passages = [

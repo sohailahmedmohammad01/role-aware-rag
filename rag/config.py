@@ -4,6 +4,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).parent.parent
 DOCUMENTS = ROOT / "documents"
+UPLOADS = Path(os.getenv("UPLOADS", str(ROOT / "uploads")))
 MODEL_CACHE = os.getenv("MODEL_CACHE", str(ROOT / ".models"))
 
 # Leave empty to run Qdrant inside this process, with nothing to install.

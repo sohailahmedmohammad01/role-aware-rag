@@ -39,6 +39,27 @@
         </label>
         <button>Ask</button>
       </form>
+
+      <details id="add" hidden>
+        <summary>Add a document</summary>
+        <form id="upload">
+          <label>Title
+            <input name="title" minlength="3" maxlength="100" required>
+          </label>
+          <label>File (PDF, Markdown or text, up to 5 MB)
+            <input name="file" type="file" accept=".pdf,.md,.txt" required>
+          </label>
+          <fieldset>
+            <legend>Who can read it</legend>
+            <label><input type="checkbox" name="roles" value="employee"> Employees</label>
+            <label><input type="checkbox" name="roles" value="hr" checked> HR</label>
+            <label><input type="checkbox" name="roles" value="finance"> Finance</label>
+            <label><input type="checkbox" name="roles" value="engineering"> Engineering</label>
+          </fieldset>
+          <button>Add document</button>
+        </form>
+        <p class="meta">Using the title of a document you added before replaces it.</p>
+      </details>
     </section>
 
     <p id="message" role="status"></p>

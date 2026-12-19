@@ -6,16 +6,19 @@ from contextlib import asynccontextmanager
 from typing import Annotated
 
 import jwt
-from fastapi import Depends, FastAPI, HTTPException, Request
+from fastapi import Depends, FastAPI, Form, HTTPException, Request, UploadFile
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from google.genai.errors import APIError
 from httpx import HTTPError
 from pydantic import BaseModel, Field, ValidationError
 
+from rag import config
 from rag.assistant import build_assistant
+from rag.documents import ROLES
+from rag.uploads import MAX_BYTES, UploadError, make_document
 
 ISSUER, AUDIENCE = "role-aware-rag-gateway", "rag-service"
-ROLES = {"employee", "hr", "finance", "engineering"}
+UPLOAD_ROLES = {"hr"}
 log = logging.getLogger("uvicorn.error")
 
 
@@ -25,7 +28,7 @@ async def lifespan(app: FastAPI):
     if len(secret) < 32:
         raise RuntimeError("Set JWT_SECRET to at least 32 characters")
     app.state.secret = secret
-    app.state.assistant = build_assistant()
+    app.state.assistant = build_assistant(config.UPLOADS)
     yield
 
 
@@ -94,4 +97,42 @@ def ask(body: Question, role: Annotated[str, Depends(current_role)], request: Re
         agent=result.agent,
         sources=answer.citations,
         answered_by=assistant.answerer.name,
+    )
+
+
+class Added(BaseModel):
+    title: str
+    source: str
+    roles: list[str]
+    chunks: int
+    replaced: bool
+
+
+@app.post("/documents", status_code=201)
+def add_document(
+    role: Annotated[str, Depends(current_role)],
+    title: Annotated[str, Form()],
+    roles: Annotated[list[str], Form()],
+    file: UploadFile,
+    request: Request,
+) -> Added:
+    """Add a document, or replace the uploaded one with the same title."""
+    if role not in UPLOAD_ROLES:
+        raise HTTPException(403, "Only HR can add documents.")
+    try:
+        # One byte over the limit is enough to know that the file is too large.
+        document = make_document(title, roles, file.file.read(MAX_BYTES + 1))
+        chunks, replaced = request.app.state.assistant.add(document)
+    except UploadError as error:
+        raise HTTPException(422, str(error)) from None
+    except (APIError, HTTPError) as error:
+        log.error("embedding failed: %s", type(error).__name__)
+        raise HTTPException(503, "The document wasn't added. Try again shortly.") from None
+    allowed = sorted(document.allowed_roles)
+    log.info(
+        "document added by=%s source=%s roles=%s chunks=%d replaced=%s",
+        role, document.source, ",".join(allowed), chunks, replaced,
+    )
+    return Added(
+        title=document.title, source=document.source, roles=allowed, chunks=chunks, replaced=replaced
     )

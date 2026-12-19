@@ -6,9 +6,9 @@ RUN uv sync --locked --no-dev
 COPY rag ./rag
 COPY documents ./documents
 # Download the local models now, so the container starts without fetching anything.
-ENV MODEL_CACHE=/app/.models PATH=/app/.venv/bin:$PATH
+ENV MODEL_CACHE=/app/.models UPLOADS=/data/uploads PATH=/app/.venv/bin:$PATH
 RUN python -c "from rag.assistant import build_assistant; build_assistant()"
-RUN useradd --no-create-home app && chown -R app /app/.models
+RUN useradd --no-create-home app && mkdir -p /data/uploads && chown -R app /app/.models /data
 USER app
 EXPOSE 8000
 CMD ["uvicorn", "rag.api:app", "--host", "0.0.0.0", "--port", "8000"]

@@ -9,6 +9,8 @@ dependencies = [
     "google-genai",
     "httpx",
     "pyjwt",
+    "pypdf",
+    "python-multipart",
     "qdrant-client",
     "uvicorn",
 ]

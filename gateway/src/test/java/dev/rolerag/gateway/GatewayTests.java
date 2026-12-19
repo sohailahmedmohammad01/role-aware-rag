@@ -2,6 +2,7 @@ package dev.rolerag.gateway;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -19,6 +20,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.http.MediaType;
+import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.security.oauth2.jwt.JwtDecoder;
 import org.springframework.test.context.DynamicPropertyRegistry;
@@ -50,6 +52,19 @@ class GatewayTests {
                     {"answer":"24 days","refused":false,"agent":"company",
                      "sources":["company/leave-policy.md"],"answered_by":"quote"}"""
                     .getBytes(StandardCharsets.UTF_8);
+            exchange.getResponseHeaders().add("Content-Type", "application/json");
+            exchange.sendResponseHeaders(ragStatus, body.length);
+            exchange.getResponseBody().write(body);
+            exchange.close();
+        });
+        rag.createContext("/documents", exchange -> {
+            forwardedToken = exchange.getRequestHeaders().getFirst("Authorization");
+            forwardedBody = new String(
+                    exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8);
+            byte[] body = (ragStatus == 201
+                    ? "{\"title\":\"Gifts\",\"source\":\"uploads/gifts.md\",\"roles\":[\"hr\"],"
+                            + "\"chunks\":1,\"replaced\":false}"
+                    : "{\"detail\":\"Only HR can add documents.\"}").getBytes(StandardCharsets.UTF_8);
             exchange.getResponseHeaders().add("Content-Type", "application/json");
             exchange.sendResponseHeaders(ragStatus, body.length);
             exchange.getResponseBody().write(body);
@@ -132,6 +147,38 @@ class GatewayTests {
         ragStatus = 500;
         ask(tokenFor("employee"), "{\"question\":\"How much leave?\"}")
                 .andExpect(status().isServiceUnavailable());
+    }
+
+    private ResultActions upload(String token) throws Exception {
+        return mvc.perform(multipart("/api/documents")
+                .file(new MockMultipartFile("file", "../secret-name.md", "text/markdown",
+                        "Gift text".getBytes(StandardCharsets.UTF_8)))
+                .param("title", "Gifts").param("roles", "hr", "finance")
+                .header("Authorization", "Bearer " + token));
+    }
+
+    @Test
+    void uploadForwardsTheFileRolesAndToken() throws Exception {
+        ragStatus = 201;
+        String token = tokenFor("hr");
+        upload(token).andExpect(status().isCreated())
+                .andExpect(jsonPath("$.source").value("uploads/gifts.md"));
+        assertThat(forwardedToken).isEqualTo("Bearer " + token);
+        assertThat(forwardedBody).contains("Gift text", "Gifts", "hr", "finance")
+                .doesNotContain("secret-name");
+    }
+
+    @Test
+    void uploadRefusalReachesTheUser() throws Exception {
+        ragStatus = 403;
+        upload(tokenFor("employee")).andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.detail").value("Only HR can add documents."));
+    }
+
+    @Test
+    void uploadNeedsAValidToken() throws Exception {
+        upload("not-a-token").andExpect(status().isUnauthorized());
+        assertThat(forwardedBody).isNull();
     }
 
     @Test

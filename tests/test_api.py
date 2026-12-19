@@ -1,6 +1,8 @@
 import os
+import tempfile
 import time
 import unittest
+from pathlib import Path
 from unittest.mock import patch
 
 import httpx
@@ -11,6 +13,8 @@ from rag import config
 from rag.api import AUDIENCE, ISSUER, app
 
 SECRET = "test-secret-that-is-at-least-32-characters"
+
+GIFT = b"Employees who get married receive a wedding gift of 15,000 rupees from the company."
 
 
 def token(secret=SECRET, **changes) -> str:
@@ -23,6 +27,7 @@ class ApiTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         config.GEMINI_API_KEY = ""
+        config.UPLOADS = Path(cls.enterClassContext(tempfile.TemporaryDirectory()))
         with patch.dict(os.environ, JWT_SECRET=SECRET):
             cls.client = cls.enterClassContext(TestClient(app))
 
@@ -66,6 +71,60 @@ class ApiTests(unittest.TestCase):
             response = self.ask(token())
         self.assertEqual(response.status_code, 503)
         self.assertNotIn("secret detail", response.text)
+
+    def upload(self, role="hr", title="Gift Policy", roles=("hr",), data=GIFT):
+        return self.client.post(
+            "/documents",
+            data={"title": title, "roles": list(roles)},
+            files={"file": ("../../evil.md", data)},
+            headers={"Authorization": f"Bearer {token(role=role)}"},
+        )
+
+    def sources(self, role, question="How much is the wedding gift?"):
+        return self.ask(token(role=role), question).json()["sources"]
+
+    def test_uploaded_document_follows_its_roles(self):
+        response = self.upload(title="Wedding Gift", roles=["hr", "finance"])
+        self.assertEqual(response.status_code, 201)
+        self.assertEqual(response.json()["roles"], ["finance", "hr"])
+        self.assertEqual(self.sources("hr"), ["uploads/wedding-gift.md"])
+        self.assertEqual(self.sources("finance"), ["uploads/wedding-gift.md"])
+        for role in ("employee", "engineering"):
+            self.assertNotIn("uploads/wedding-gift.md", self.sources(role))
+
+        # Uploading again with fewer roles takes access away at once.
+        self.assertTrue(self.upload(title="Wedding Gift", roles=["hr"]).json()["replaced"])
+        self.assertEqual(self.sources("hr"), ["uploads/wedding-gift.md"])
+        self.assertNotIn("uploads/wedding-gift.md", self.sources("finance"))
+
+    def test_only_hr_can_upload(self):
+        for role in ("employee", "finance", "engineering"):
+            with self.subTest(role):
+                self.assertEqual(self.upload(role=role, title="Not allowed").status_code, 403)
+        self.assertFalse((config.UPLOADS / "not-allowed.md").exists())
+
+    def test_upload_needs_a_token(self):
+        response = self.client.post(
+            "/documents", data={"title": "Gift", "roles": ["hr"]}, files={"file": ("a.md", GIFT)}
+        )
+        self.assertEqual(response.status_code, 401)
+
+    def test_upload_problems_are_explained(self):
+        for name, change in {
+            "unknown role": {"roles": ["hr", "admin"]},
+            "short title": {"title": "a"},
+            "no text": {"data": b"  "},
+        }.items():
+            with self.subTest(name):
+                response = self.upload(**change)
+                self.assertEqual(response.status_code, 422)
+                self.assertIsInstance(response.json()["detail"], str)
+
+    def test_failed_embedding_saves_nothing(self):
+        index = app.state.assistant.index
+        with patch.object(index, "embed", side_effect=httpx.ConnectError("down")):
+            self.assertEqual(self.upload(title="Never saved").status_code, 503)
+        self.assertFalse((config.UPLOADS / "never-saved.md").exists())
 
     def test_service_will_not_start_with_a_weak_secret(self):
         with patch.dict(os.environ, JWT_SECRET="short"), self.assertRaises(RuntimeError):
