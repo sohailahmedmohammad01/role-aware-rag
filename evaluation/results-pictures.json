@@ -1,0 +1,37 @@
+{
+  "data": "SQuAD 1.1 development set",
+  "articles_read_from_pictures": 6,
+  "pages": 50,
+  "questions": 240,
+  "other_articles_in_the_collection": 42,
+  "results": {
+    "Word file with normal text": {
+      "words_read_correctly": 1.0,
+      "hit@1": 0.729,
+      "hit@5": 0.9,
+      "wrongly_refused": 0.0,
+      "seconds_to_read_a_page": 0.17
+    },
+    "Clean scan (PDF)": {
+      "words_read_correctly": 0.997,
+      "hit@1": 0.742,
+      "hit@5": 0.908,
+      "wrongly_refused": 0.0,
+      "seconds_to_read_a_page": 4.12
+    },
+    "Poor scan (PDF)": {
+      "words_read_correctly": 0.983,
+      "hit@1": 0.696,
+      "hit@5": 0.867,
+      "wrongly_refused": 0.0,
+      "seconds_to_read_a_page": 3.28
+    },
+    "Pictures inside a Word file": {
+      "words_read_correctly": 0.999,
+      "hit@1": 0.733,
+      "hit@5": 0.908,
+      "wrongly_refused": 0.0,
+      "seconds_to_read_a_page": 4.27
+    }
+  }
+}

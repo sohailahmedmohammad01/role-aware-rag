@@ -120,6 +120,58 @@ the reranker, so it is the same in both modes.
   replaced the sentence. That idea came from seeing the first held-out result, so treat 86% as
   slightly optimistic.
 
+## Larger test: 456 pages and pictures
+
+The sample documents are small, so search was also measured on 44 Wikipedia articles (228,000 words,
+5,078 chunks) with questions written by people, from the
+[SQuAD 1.1](https://rajpurkar.github.io/SQuAD-explorer/) development set. A page is 500 words. Only a
+chunk that contains the whole answer, at the place marked in the article, counts as a hit.
+
+**Size.** The same 200 questions, with more and more other text around them:
+
+| Pages | Chunks | hit@1 | hit@5 | Median search time |
+|---|---|---|---|---|
+| 66 | 733 | 0.750 | 0.940 | 236 ms |
+| 103 | 1,144 | 0.745 | 0.940 | 268 ms |
+| 261 | 2,902 | 0.740 | 0.935 | 268 ms |
+| 456 | 5,078 | 0.735 | 0.930 | 346 ms |
+
+Adding all 456 pages took 1.6 minutes.
+
+**Method.** 500 questions on all 456 pages:
+
+| Method | hit@1 | hit@5 | MRR |
+|---|---|---|---|
+| Meaning search only | 0.580 | 0.838 | 0.684 |
+| Meaning + keywords | 0.682 | 0.926 | 0.784 |
+| Meaning + keywords + reranking | **0.788** | **0.950** | **0.859** |
+
+**Pictures.** Six articles (50 printed pages) were added in four forms, through the same code that
+uploads use. The other 42 articles stayed in the collection. 240 questions:
+
+| Form | Words read correctly | hit@1 | hit@5 | Time per page |
+|---|---|---|---|---|
+| Word file with normal text | 100% | 0.729 | 0.900 | 0.2 s |
+| Clean scan | 99.7% | 0.742 | 0.908 | 4.1 s |
+| Poor scan: crooked, blurred, noisy, 100 dpi | 98.3% | 0.696 | 0.867 | 3.3 s |
+| Pictures inside a Word file | 99.9% | 0.733 | 0.908 | 4.3 s |
+
+Clean scans lose nothing (a difference of 0.008 is two questions). Poor scans lose about 3 points. The
+pages were made by a program. Handwriting, photos of paper and complex tables were not measured.
+
+**Access.** Half the articles were for HR only. None of the 2,500 passages returned to an employee came
+from them.
+
+**Weak spot: refusing.** On this collection the assistant refused only 27 of 100 questions that no
+document answers. `MIN_SCORE` was tuned on the small sample set and is too loose here. In a separate
+check, raising it from -8 to -4 refused about 80% of such questions and wrongly refused about 3% of the
+others. It also wrongly refused 2 of the 12 answerable tuning questions on the sample documents, so the
+limit has to be tuned for each collection. It is still -8.
+
+To repeat this, download the questions as described in
+[evaluation/squad.py](evaluation/squad.py), then run `.venv/bin/python -m evaluation.size` and
+`.venv/bin/python -m evaluation.pictures`.
+
 ## Decisions
 
 | Decision | Why |
@@ -140,7 +192,7 @@ the reranker, so it is the same in both modes.
 - Each question is separate. The assistant doesn't remember earlier ones.
 - There is no page for listing or deleting uploads. Delete the file in `uploads/` and restart.
 - An upload can have 20 MB, 20,000 words, 100 pages and 20 pictures or scanned pages. A 20-page scan
-  took 43 seconds.
+  took 43 seconds, and pages full of small text can take twice as long.
 - Not supported: old `.doc`, `.xls` and `.ppt` files, HEIC photos, video and audio.
 - Not read: page headers and footers in Word, and charts drawn by Office. The page says how many charts and
   pictures couldn't be read.
@@ -155,5 +207,5 @@ the reranker, so it is the same in both modes.
 | `rag/` | Python service: file and picture reading, chunking, search, agents, answers and API |
 | `gateway/` | Spring Boot service: sign-in, tokens and the demo page |
 | `documents/` | Company documents. The header of each file lists the roles that can read it |
-| `evaluation/` | Questions, scoring and results |
+| `evaluation/` | Questions, scoring, the larger test and all results |
 | `tests/` | Python tests |

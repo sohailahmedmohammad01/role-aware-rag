@@ -1,0 +1,77 @@
+{
+  "data": "SQuAD 1.1 development set",
+  "embedding_model": "BAAI/bge-small-en-v1.5",
+  "words_per_page": 500,
+  "same_200_questions_at_each_size": {
+    "66 pages": {
+      "documents": 6,
+      "chunks": 733,
+      "minutes_to_add": 0.2,
+      "hit@1": 0.75,
+      "hit@5": 0.94,
+      "mrr": 0.833,
+      "p50_ms": 236,
+      "p95_ms": 283,
+      "wrongly_refused": 0.005
+    },
+    "103 pages": {
+      "documents": 10,
+      "chunks": 1144,
+      "minutes_to_add": 0.3,
+      "hit@1": 0.745,
+      "hit@5": 0.94,
+      "mrr": 0.83,
+      "p50_ms": 268,
+      "p95_ms": 303,
+      "wrongly_refused": 0.005
+    },
+    "261 pages": {
+      "documents": 26,
+      "chunks": 2902,
+      "minutes_to_add": 0.9,
+      "hit@1": 0.74,
+      "hit@5": 0.935,
+      "mrr": 0.825,
+      "p50_ms": 268,
+      "p95_ms": 318,
+      "wrongly_refused": 0.005
+    },
+    "456 pages": {
+      "documents": 44,
+      "chunks": 5078,
+      "minutes_to_add": 1.6,
+      "hit@1": 0.735,
+      "hit@5": 0.93,
+      "mrr": 0.821,
+      "p50_ms": 346,
+      "p95_ms": 376,
+      "wrongly_refused": 0.005
+    }
+  },
+  "500_questions_at_full_size": {
+    "dense": {
+      "hit@1": 0.58,
+      "hit@5": 0.838,
+      "mrr": 0.684,
+      "p50_ms": 36,
+      "p95_ms": 39
+    },
+    "hybrid": {
+      "hit@1": 0.682,
+      "hit@5": 0.926,
+      "mrr": 0.784,
+      "p50_ms": 116,
+      "p95_ms": 125
+    },
+    "rerank": {
+      "hit@1": 0.788,
+      "hit@5": 0.95,
+      "mrr": 0.859,
+      "p50_ms": 364,
+      "p95_ms": 415,
+      "wrongly_refused": 0.0
+    }
+  },
+  "refused_when_no_document_has_the_answer": 0.27,
+  "restricted_passages_leaked": "0 of 2500"
+}
