@@ -1,0 +1,17 @@
+[project]
+name = "role-aware-rag"
+version = "0.1.0"
+description = "Company document assistant that answers only from documents the user's role can read"
+requires-python = ">=3.12,<3.14"
+dependencies = [
+    "fastapi",
+    "fastembed",
+    "google-genai",
+    "httpx",
+    "pyjwt",
+    "qdrant-client",
+    "uvicorn",
+]
+
+[tool.uv]
+package = false

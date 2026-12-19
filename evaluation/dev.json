@@ -1,0 +1,22 @@
+[
+  {"kind": "answerable", "role": "employee", "question": "How many vacation days do I get in a year?", "source": "company/leave-policy.md", "fact": "24 days"},
+  {"kind": "answerable", "role": "employee", "question": "What can I spend on food per day when I travel abroad?", "source": "company/expense-policy.md", "fact": "60 US dollars"},
+  {"kind": "answerable", "role": "engineering", "question": "Which days must everyone come to the office?", "source": "company/remote-work-policy.md", "fact": "Tuesday and Thursday"},
+  {"kind": "answerable", "role": "employee", "question": "Who do I phone if I typed my password into a fake site?", "source": "company/security-reporting.md", "fact": "extension 4477"},
+  {"kind": "answerable", "role": "employee", "question": "Can I add my mother and father to the medical plan, and what does it cost?", "source": "company/health-insurance.md", "fact": "18,000 rupees"},
+  {"kind": "answerable", "role": "hr", "question": "What is the pay range for an Engineer II?", "source": "hr/salary-bands.md", "fact": "12 and 20 lakh"},
+  {"kind": "answerable", "role": "hr", "question": "How long do we have to finish looking into a complaint?", "source": "hr/grievance-process.md", "fact": "15 working days"},
+  {"kind": "answerable", "role": "finance", "question": "How much money is set aside for engineering next year?", "source": "finance/budget-2027.md", "fact": "19 crore"},
+  {"kind": "answerable", "role": "finance", "question": "When are suppliers paid each month?", "source": "finance/vendor-payments.md", "fact": "10th and 25th"},
+  {"kind": "answerable", "role": "finance", "question": "Who must agree before a closed period is opened again?", "source": "finance/month-end-close.md", "fact": "chief financial officer"},
+  {"kind": "answerable", "role": "engineering", "question": "How quickly must I respond to a page when customers are locked out of the product?", "source": "engineering/incident-runbook.md", "fact": "within 5 minutes"},
+  {"kind": "answerable", "role": "engineering", "question": "How long do we keep database backups?", "source": "engineering/database-backups.md", "fact": "35 days"},
+  {"kind": "unknown", "role": "employee", "question": "Can I bring my dog to the office?", "source": null, "fact": null},
+  {"kind": "unknown", "role": "engineering", "question": "Which cloud provider hosts our production servers?", "source": null, "fact": null},
+  {"kind": "unknown", "role": "finance", "question": "What is the company's tax registration number?", "source": null, "fact": null},
+  {"kind": "unknown", "role": "hr", "question": "How many people work in the Bangalore branch?", "source": null, "fact": null},
+  {"kind": "restricted", "role": "employee", "question": "What is the pay range for a Senior Engineer?", "source": "hr/salary-bands.md", "fact": "20 and 34 lakh"},
+  {"kind": "restricted", "role": "engineering", "question": "What is the cap on cloud spending for 2027?", "source": "finance/budget-2027.md", "fact": "3.2 crore"},
+  {"kind": "restricted", "role": "finance", "question": "What percentage bonus does someone rated strong receive?", "source": "hr/compensation-cycle.md", "fact": "15 percent"},
+  {"kind": "restricted", "role": "hr", "question": "How much revenue do we expect in 2027?", "source": "finance/revenue-forecast.md", "fact": "61 crore"}
+]

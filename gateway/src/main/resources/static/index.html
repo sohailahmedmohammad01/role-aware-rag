@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Brightleaf document assistant</title>
+  <link rel="stylesheet" href="style.css">
+  <script src="app.js" defer></script>
+</head>
+<body>
+  <main>
+    <h1>Document assistant</h1>
+    <p class="intro">Ask about Brightleaf Systems, a fictional company. Answers come only from documents your role can read.</p>
+
+    <form id="login">
+      <label>Sign in as
+        <select id="username" autocomplete="username">
+          <option value="employee">Employee</option>
+          <option value="hr">HR</option>
+          <option value="finance">Finance</option>
+          <option value="engineering">Engineering</option>
+        </select>
+      </label>
+      <label>Password
+        <input id="password" type="password" autocomplete="current-password" required>
+      </label>
+      <button>Sign in</button>
+    </form>
+
+    <section id="chat" hidden>
+      <div class="bar">
+        <span>Signed in as <strong id="role"></strong></span>
+        <button id="logout" type="button" class="quiet">Switch role</button>
+      </div>
+      <form id="ask">
+        <label>Your question
+          <input id="question" minlength="3" maxlength="500" required
+                 placeholder="What is the pay range for a Senior Engineer?">
+        </label>
+        <button>Ask</button>
+      </form>
+    </section>
+
+    <p id="message" role="status"></p>
+    <ol id="answers" aria-live="polite"></ol>
+  </main>
+</body>
+</html>

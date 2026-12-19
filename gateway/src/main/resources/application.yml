@@ -1,0 +1,8 @@
+server:
+  port: 8080
+
+gateway:
+  # Both have no default on purpose: the gateway won't start without them.
+  jwt-secret: ${JWT_SECRET}
+  demo-password: ${DEMO_PASSWORD}
+  rag-url: ${RAG_URL:http://localhost:8000}

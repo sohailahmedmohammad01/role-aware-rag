@@ -1,0 +1,7 @@
+.tools/
+.venv/
+.models/
+__pycache__/
+target/
+.env
+.DS_Store

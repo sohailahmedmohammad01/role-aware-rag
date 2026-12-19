@@ -1,0 +1,26 @@
+# docker compose up --build   (needs a .env file, see .env.example)
+services:
+  qdrant:
+    image: qdrant/qdrant:v1.20.1
+    # Not published to the host: anyone who reaches Qdrant directly skips the role filter.
+    expose: ["6333"]
+
+  rag:
+    build: .
+    environment:
+      JWT_SECRET: ${JWT_SECRET:?set it in .env}
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      QDRANT_URL: http://qdrant:6333
+    expose: ["8000"]
+    depends_on: [qdrant]
+    # Qdrant may still be starting on the first try.
+    restart: on-failure:5
+
+  gateway:
+    build: gateway
+    environment:
+      JWT_SECRET: ${JWT_SECRET:?set it in .env}
+      DEMO_PASSWORD: ${DEMO_PASSWORD:?set it in .env}
+      RAG_URL: http://rag:8000
+    ports: ["127.0.0.1:8080:8080"]
+    depends_on: [rag]

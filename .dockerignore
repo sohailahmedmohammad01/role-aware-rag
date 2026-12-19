@@ -1,0 +1,9 @@
+.git
+.tools
+.venv
+.models
+.env
+gateway
+evaluation
+tests
+**/__pycache__
