@@ -23,3 +23,26 @@ jobs:
           path: .models
           key: models-${{ hashFiles('rag/embeddings.py', 'rag/search.py') }}
       - run: ./run.sh test
+
+  # Build the containers, with a real Qdrant server, and use the app from the outside.
+  containers:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - name: Create random secrets
+        run: |
+          echo "JWT_SECRET=$(openssl rand -hex 32)" >> .env
+          echo "DEMO_PASSWORD=$(openssl rand -hex 12)" >> .env
+      - run: docker compose up --build --detach
+      - name: Use the app
+        run: set -a; . ./.env; python3 tests/smoke.py
+      - name: Uploads survive new containers
+        run: |
+          docker compose down
+          docker compose up --detach
+          set -a; . ./.env; python3 tests/smoke.py again
+      - name: Qdrant can't be reached from outside
+        run: "! curl --silent --max-time 5 http://localhost:6333"
+      - if: failure()
+        run: docker compose logs --tail 100

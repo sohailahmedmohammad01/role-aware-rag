@@ -24,11 +24,6 @@ def main() -> None:
         lambda q, role: index.search(q, role, department=router.route(q, role).department),
     )
 
-    print("\nBest passage score for each tuning question (used to set MIN_SCORE):")
-    for q in load_questions("dev"):
-        top = index.search(q["question"], q["role"], limit=1)[0]
-        print(f"{top.score:7.2f}  {q['kind']:11} {q['question']}")
-
 
 if __name__ == "__main__":
     main()

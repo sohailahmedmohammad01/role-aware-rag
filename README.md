@@ -67,7 +67,7 @@ flowchart LR
   R --> S[Search with role filter]
   S <--> Q[(Qdrant)]
   S --> K[Rerank]
-  K -->|score too low| N[Refuse]
+  K -->|very weak match| N[Refuse]
   K --> A[Agent for the topic]
   A --> W[Answer with sources]
 ```
@@ -75,7 +75,9 @@ flowchart LR
 1. The gateway checks the password and signs a 30-minute token that contains the role.
 2. The RAG service verifies the token. A role sent in the request body is ignored.
 3. Qdrant runs a meaning search and a keyword search, both filtered by role.
-4. A reranker reorders the results. If the best score is too low, the assistant refuses.
+4. A reranker reorders the results and scores them. After a very weak match the assistant refuses.
+   After a weak match the free mode shows the passage, but says it isn't sure. Gemini reads the
+   passages and decides for itself.
 5. A router picks the company, HR, finance or engineering agent, which sets the instructions for
    the model.
 6. The answer must cite a passage that was sent to the model. Otherwise it becomes a refusal.
@@ -110,11 +112,12 @@ a perfect hit@5 is easier than it would be on a real company's documents.
 
 **Gemini mode has not been measured yet.** Its code is tested with a fake client only. Run
 `./run.sh evaluate` with a key to create `evaluation/results-gemini.json`. `MIN_SCORE` depends only on
-the reranker, so it is the same in both modes.
+the reranker, so it is the same in both modes. `SURE_SCORE` is used in free mode only.
 
 ### How the test was done
 
 - 20 questions (`dev.json`) were used for tuning. 50 others (`test.json`) were used for the results.
+  109 more (`tune.json`) were added later to choose the limits for refusing.
 - The free mode first quoted one sentence and stated the right fact for 61% of the held-out
   questions. Quoting the whole passage did better on the tuning set (11 of 12, against 10), so it
   replaced the sentence. That idea came from seeing the first held-out result, so treat 86% as
@@ -162,15 +165,29 @@ pages were made by a program. Handwriting, photos of paper and complex tables we
 **Access.** Half the articles were for HR only. None of the 2,500 passages returned to an employee came
 from them.
 
-**Weak spot: refusing.** On this collection the assistant refused only 27 of 100 questions that no
-document answers. `MIN_SCORE` was tuned on the small sample set and is too loose here. In a separate
-check, raising it from -8 to -4 refused about 80% of such questions and wrongly refused about 3% of the
-others. It also wrongly refused 2 of the 12 answerable tuning questions on the sample documents, so the
-limit has to be tuned for each collection. It is still -8.
+### Knowing when it doesn't know
+
+In the first version, the assistant refused only 27 of 100 questions that no document answers, and
+showed an unrelated passage for the rest. A stricter limit fixed that here, but wrongly refused 7 of
+the 36 answerable questions on the sample documents, up from 2. The scores of good and bad matches
+overlap too much for one limit, so there are now two: refuse below -8, and warn between -8 and -4.
+
+Both limits were chosen on other questions than the ones below:
+
+| Questions | Number | Refused | Shown with a warning | Shown as an answer |
+|---|---|---|---|---|
+| Wikipedia, no document has the answer | 300 | 33% | 45% | **22%** (67% before) |
+| Wikipedia, a document has the answer | 300 | 0% | 1% | 99% |
+| Sample documents, no readable answer | 14 | 11 | 2 | 1 |
+| Sample documents, readable answer | 36 | 2 | 5 | 29 |
+
+So about 1 in 5 Wikipedia questions without an answer still gets an unrelated passage with no warning.
+The 50 sample questions had already been used to reject the stricter limit, so they are not a fully
+fresh check. Full output: [evaluation/results-refusal.json](evaluation/results-refusal.json).
 
 To repeat this, download the questions as described in
-[evaluation/squad.py](evaluation/squad.py), then run `.venv/bin/python -m evaluation.size` and
-`.venv/bin/python -m evaluation.pictures`.
+[evaluation/squad.py](evaluation/squad.py), then run `.venv/bin/python -m evaluation.size`,
+`.venv/bin/python -m evaluation.pictures` and `.venv/bin/python -m evaluation.refusal`.
 
 ## Decisions
 
@@ -179,6 +196,7 @@ To repeat this, download the questions as described in
 | Filter by role inside the search | Filtering afterwards means restricted text has already been loaded, and can leave too few results |
 | The RAG service verifies the token itself | It stays safe if someone reaches it without the gateway |
 | The router doesn't limit the search | On the tuning set, searching only the routed department cut hit@5 from 1.00 to 0.92 |
+| A warning for weak matches, not a stricter refusal | A stricter limit hid right answers |
 | One refusal message | Different messages would reveal which restricted documents exist |
 | Each chunk is embedded once, with its roles stored next to it | A copy for each role would cost more, and the copies could get out of step |
 | Pictures become text, not picture vectors | One search covers everything, and the source text can be checked |
@@ -208,4 +226,4 @@ To repeat this, download the questions as described in
 | `gateway/` | Spring Boot service: sign-in, tokens and the demo page |
 | `documents/` | Company documents. The header of each file lists the roles that can read it |
 | `evaluation/` | Questions, scoring, the larger test and all results |
-| `tests/` | Python tests |
+| `tests/` | Python tests, and `smoke.py`, which checks the running containers on GitHub |

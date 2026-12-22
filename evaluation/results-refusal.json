@@ -1,0 +1,58 @@
+{
+  "sample_documents_choosing": {
+    "has_an_answer": {
+      "questions": 77,
+      "refused": 0.13,
+      "not_sure": 0.208,
+      "sure": 0.662
+    },
+    "has_no_answer": {
+      "questions": 52,
+      "refused": 0.654,
+      "not_sure": 0.25,
+      "sure": 0.096
+    }
+  },
+  "sample_documents_checking": {
+    "has_an_answer": {
+      "questions": 36,
+      "refused": 0.056,
+      "not_sure": 0.139,
+      "sure": 0.806
+    },
+    "has_no_answer": {
+      "questions": 14,
+      "refused": 0.786,
+      "not_sure": 0.143,
+      "sure": 0.071
+    }
+  },
+  "wikipedia_choosing": {
+    "has_an_answer": {
+      "questions": 300,
+      "refused": 0.003,
+      "not_sure": 0.017,
+      "sure": 0.98
+    },
+    "has_no_answer": {
+      "questions": 300,
+      "refused": 0.44,
+      "not_sure": 0.353,
+      "sure": 0.207
+    }
+  },
+  "wikipedia_checking": {
+    "has_an_answer": {
+      "questions": 300,
+      "refused": 0.0,
+      "not_sure": 0.007,
+      "sure": 0.993
+    },
+    "has_no_answer": {
+      "questions": 300,
+      "refused": 0.327,
+      "not_sure": 0.453,
+      "sure": 0.22
+    }
+  }
+}

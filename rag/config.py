@@ -20,5 +20,8 @@ CHUNK_OVERLAP = 15
 TOP_K = 5
 CANDIDATES = 20
 
-# Below this reranker score the assistant says it doesn't know. Chosen on evaluation/dev.json.
+# Limits for the reranker score of the best passage, chosen with evaluation/refusal.py.
+# Below the first, the assistant says it doesn't know. Between the two, the free mode says that
+# it isn't sure. Gemini reads the passages and decides for itself.
 MIN_SCORE = -8.0
+SURE_SCORE = -4.0

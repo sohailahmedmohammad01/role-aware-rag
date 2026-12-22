@@ -13,6 +13,7 @@ from rag.search import Passage
 # The same words whether the information doesn't exist or the role can't read it, so a
 # refusal never reveals that a restricted document exists.
 REFUSAL = "I can't find that in the documents you have access to."
+UNSURE = "I'm not sure this answers your question. The closest passage I found: "
 
 
 @dataclass(frozen=True)
@@ -34,7 +35,11 @@ class Answerer(Protocol):
 
 
 class QuoteAnswerer:
-    """Free mode: quote the best passage word for word. No text is generated."""
+    """Free mode: quote the best passage word for word. No text is generated.
+
+    The scores can't always tell a good match from a near miss, so a weak match is shown with
+    a warning. Refusing all of them would hide too many right answers.
+    """
 
     name = "quote"
 
@@ -42,7 +47,8 @@ class QuoteAnswerer:
         best = passages[0]
         # A chunk can begin in the middle of a sentence. Show that instead of hiding it.
         prefix = "" if best.text[0].isupper() else "… "
-        return Answer(prefix + best.text, [best.source])
+        warning = "" if best.score >= config.SURE_SCORE else UNSURE
+        return Answer(warning + prefix + best.text, [best.source])
 
 
 class ModelReply(BaseModel):

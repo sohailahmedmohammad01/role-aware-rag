@@ -5,7 +5,7 @@ from types import SimpleNamespace
 
 from rag import config
 from rag.agents import AGENTS
-from rag.answers import REFUSAL, GeminiAnswerer
+from rag.answers import REFUSAL, UNSURE, GeminiAnswerer, QuoteAnswerer
 from rag.assistant import build_assistant
 from rag.documents import load_documents
 from rag.embeddings import GeminiEmbedder
@@ -30,6 +30,13 @@ class AssistantTests(unittest.TestCase):
         result = self.assistant.ask(SALARY, "employee")
         self.assertTrue(result.answer.refused)
         self.assertEqual(result.answer.text, REFUSAL)
+
+    def test_a_weak_match_is_shown_with_a_warning(self):
+        for score, warned in ((config.SURE_SCORE, False), (config.SURE_SCORE - 0.1, True)):
+            passage = Passage("a.md", "A", "Some text.", score)
+            answer = QuoteAnswerer().answer("?", AGENTS[0], [passage])
+            self.assertEqual(answer.text, (UNSURE if warned else "") + "Some text.")
+            self.assertEqual(answer.citations, ["a.md"])
 
     def test_no_search_returns_a_restricted_passage(self):
         # Searching for each document's own title is the easiest way to make it leak.
