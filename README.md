@@ -165,6 +165,25 @@ pages were made by a program. Handwriting, photos of paper and complex tables we
 **Access.** Half the articles were for HR only. None of the 2,500 passages returned to an employee came
 from them.
 
+### Chunk size
+
+Bigger chunks hold more text, so every size got the same amount to work with: the reranker reads
+1,200 words, and the answer has to be in the first chunk, or in the first 240 words returned.
+
+| Words per chunk | Sample documents, 77 questions | Wikipedia, 100 questions | Other Wikipedia articles, 100 questions |
+|---|---|---|---|
+| 30 | 69% / 99% | 69% / 95% | 56% / 87% |
+| **60 (used)** | 82% / 97% | 83% / 97% | 75% / 87% |
+| 120 | 88% / 96% | 86% / 96% | 80% / 90% |
+| 240 | 88% / 88% | 84% / 84% | 78% / 78% |
+
+*(first chunk / first 240 words)*
+
+30 is too small and 240 is too big. Between 60 and 120 there is no clear winner: with 100 questions, a
+difference of 3 to 5 points can be chance. 120 finds more in the first chunk, but shows twice as much
+text. The size stays at 60, because a change would also mean choosing the refusal limits again. Full
+output: [evaluation/results-chunks.json](evaluation/results-chunks.json).
+
 ### Knowing when it doesn't know
 
 In the first version, the assistant refused only 27 of 100 questions that no document answers, and
@@ -187,7 +206,8 @@ fresh check. Full output: [evaluation/results-refusal.json](evaluation/results-r
 
 To repeat this, download the questions as described in
 [evaluation/squad.py](evaluation/squad.py), then run `.venv/bin/python -m evaluation.size`,
-`.venv/bin/python -m evaluation.pictures` and `.venv/bin/python -m evaluation.refusal`.
+`.venv/bin/python -m evaluation.pictures`, `.venv/bin/python -m evaluation.refusal` and
+`.venv/bin/python -m evaluation.chunks` (12 minutes).
 
 ## Decisions
 
@@ -197,6 +217,7 @@ To repeat this, download the questions as described in
 | The RAG service verifies the token itself | It stays safe if someone reaches it without the gateway |
 | The router doesn't limit the search | On the tuning set, searching only the routed department cut hit@5 from 1.00 to 0.92 |
 | A warning for weak matches, not a stricter refusal | A stricter limit hid right answers |
+| Chunks of 60 words | 30 and 240 did worse, and 120 was not clearly better |
 | One refusal message | Different messages would reveal which restricted documents exist |
 | Each chunk is embedded once, with its roles stored next to it | A copy for each role would cost more, and the copies could get out of step |
 | Pictures become text, not picture vectors | One search covers everything, and the source text can be checked |

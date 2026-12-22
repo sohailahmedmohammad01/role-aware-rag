@@ -1,0 +1,70 @@
+{
+  "30 words": {
+    "sample_documents_choosing": {
+      "questions": 77,
+      "answer_in_first_chunk": 0.688,
+      "answer_in_first_240_words": 0.987
+    },
+    "wikipedia_choosing": {
+      "questions": 100,
+      "answer_in_first_chunk": 0.69,
+      "answer_in_first_240_words": 0.95
+    },
+    "wikipedia_checking": {
+      "questions": 100,
+      "answer_in_first_chunk": 0.56,
+      "answer_in_first_240_words": 0.87
+    }
+  },
+  "60 words": {
+    "sample_documents_choosing": {
+      "questions": 77,
+      "answer_in_first_chunk": 0.818,
+      "answer_in_first_240_words": 0.974
+    },
+    "wikipedia_choosing": {
+      "questions": 100,
+      "answer_in_first_chunk": 0.83,
+      "answer_in_first_240_words": 0.97
+    },
+    "wikipedia_checking": {
+      "questions": 100,
+      "answer_in_first_chunk": 0.75,
+      "answer_in_first_240_words": 0.87
+    }
+  },
+  "120 words": {
+    "sample_documents_choosing": {
+      "questions": 77,
+      "answer_in_first_chunk": 0.883,
+      "answer_in_first_240_words": 0.961
+    },
+    "wikipedia_choosing": {
+      "questions": 100,
+      "answer_in_first_chunk": 0.86,
+      "answer_in_first_240_words": 0.96
+    },
+    "wikipedia_checking": {
+      "questions": 100,
+      "answer_in_first_chunk": 0.8,
+      "answer_in_first_240_words": 0.9
+    }
+  },
+  "240 words": {
+    "sample_documents_choosing": {
+      "questions": 77,
+      "answer_in_first_chunk": 0.883,
+      "answer_in_first_240_words": 0.883
+    },
+    "wikipedia_choosing": {
+      "questions": 100,
+      "answer_in_first_chunk": 0.84,
+      "answer_in_first_240_words": 0.84
+    },
+    "wikipedia_checking": {
+      "questions": 100,
+      "answer_in_first_chunk": 0.78,
+      "answer_in_first_240_words": 0.78
+    }
+  }
+}
